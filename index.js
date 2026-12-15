@@ -972,7 +972,7 @@ async function enviarWhatsApp(fone, mensagem, instancia = EVOLUTION_INSTANCE) {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'apikey': EVOLUTION_TOKEN,
+      'apikey': (instancia === EVOLUTION_INSTANCE_TIKTOK && process.env.EVOLUTION_TOKEN_TIKTOK) ? process.env.EVOLUTION_TOKEN_TIKTOK : EVOLUTION_TOKEN,
     },
     body: JSON.stringify({ number: fone, text: mensagem }),
   });
@@ -1625,20 +1625,20 @@ async function processarLeadMeta(leadgenId, simulado = null) {
   const NUM_INSTANCIA = {};
   NUM_INSTANCIA[EVOLUTION_INSTANCE] = '556284277070';
   NUM_INSTANCIA[EVOLUTION_INSTANCE_TIKTOK] = '556296741116';
+  // Compara números ignorando o 9 extra do celular (5562996741116 = 556296741116): DDD + últimos 8 dígitos.
+  const mesmoNumero = (a, b) => { a = String(a || '').replace(/\D/g, ''); b = String(b || '').replace(/\D/g, ''); return a.length >= 10 && b.length >= 10 && a.slice(2, 4) === b.slice(2, 4) && a.slice(-8) === b.slice(-8); };
   const outraInstancia = (i) => (i === EVOLUTION_INSTANCE_TIKTOK ? EVOLUTION_INSTANCE : EVOLUTION_INSTANCE_TIKTOK);
   const preferidaAviso = /damasco/.test(normalizarTexto(todosNomes)) ? EVOLUTION_INSTANCE_TIKTOK : EVOLUTION_INSTANCE;
   const enviarAviso = async (fone, msg) => {
     let inst = preferidaAviso;
-    const digitos = String(fone || '').replace(/\D/g, '');
-    if (digitos && digitos === NUM_INSTANCIA[inst]) inst = outraInstancia(inst);
+    if (mesmoNumero(fone, NUM_INSTANCIA[inst])) inst = outraInstancia(inst);
     let r = await enviarWhatsApp(fone, msg, inst);
     if (simulado && simulado.debug) simulado.debug.push({ instancia_usada: inst, http: r._httpStatus, ok: r._ok, resposta: r._ok ? undefined : r });
     if (!r._ok) {
       const alt = outraInstancia(inst);
-      if (digitos !== NUM_INSTANCIA[alt]) {
-        console.error('[Meta] Instância "' + inst + '" falhou — reenviando pela "' + alt + '".');
-        r = await enviarWhatsApp(fone, msg, alt);
-      }
+      console.error('[Meta] Instância "' + inst + '" falhou — reenviando pela "' + alt + '".');
+      r = await enviarWhatsApp(fone, msg, alt);
+      if (simulado && simulado.debug) simulado.debug.push({ instancia_usada: alt + ' (reenvio)', http: r._httpStatus, ok: r._ok });
     }
     return r;
   };
@@ -1647,7 +1647,7 @@ async function processarLeadMeta(leadgenId, simulado = null) {
     if (simulado && simulado.debug) simulado.debug.push({ para: 'corretor ' + corretor.nome, http: rc._httpStatus, ok: rc._ok, resposta: rc._ok ? undefined : rc });
   }
   // Se quem dispara é o próprio número da supervisão (ex: Res Damasco, disparo pelo 1116), não espelha a cópia pra si mesmo.
-  const supervisaoEhODisparo = String(NUMERO_SUPERVISAO || '').replace(/\D/g, '') === NUM_INSTANCIA[preferidaAviso];
+  const supervisaoEhODisparo = mesmoNumero(NUMERO_SUPERVISAO, NUM_INSTANCIA[preferidaAviso]);
   if (NUMERO_SUPERVISAO && !supervisaoEhODisparo) {
     try {
       const rs = await enviarAviso(NUMERO_SUPERVISAO, (simulado && !simulado.real ? '🧪 TESTE (não foi enviado ao corretor)\n' : '') + texto);
