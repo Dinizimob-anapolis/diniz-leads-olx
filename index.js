@@ -41,7 +41,7 @@ function getOAuthClient() {
 // ─── CONFIGURAÇÕES ───────────────────────────────────────────
 const EVOLUTION_URL = 'https://evolution-api-production-5e4f.up.railway.app';
 const EVOLUTION_INSTANCE = process.env.EVOLUTION_INSTANCE || 'diniz-leads-olx';
-const EVOLUTION_INSTANCE_TIKTOK = process.env.EVOLUTION_INSTANCE_TIKTOK || 'diniz-tiktok';
+const EVOLUTION_INSTANCE_TIKTOK = process.env.EVOLUTION_INSTANCE_TIKTOK || 'diniz tiktok';
 const EVOLUTION_TOKEN = 'A0929C1CF6C5-4E04-9FFB-3A4B073EE943';
 
 const JULIANE_LL = '5562992166458';
@@ -1620,7 +1620,9 @@ async function processarLeadMeta(leadgenId, simulado = null) {
 
   // Campanha Res Damasco: os avisos saem pelo número final 1116 (instância diniz-tiktok).
   // Se essa instância falhar (desconectada, etc.), cai na instância padrão pra não perder o aviso.
-  const instanciaAviso = /damasco/.test(normalizarTexto(todosNomes)) ? EVOLUTION_INSTANCE_TIKTOK : EVOLUTION_INSTANCE;
+  // Também usa a instância do 1116 sempre que o destinatário for o próprio número da instância padrão (7070, Bruna SDR) —
+  // o WhatsApp não notifica mensagem enviada pro próprio número.
+  const instanciaAviso = (/damasco/.test(normalizarTexto(todosNomes)) || String(corretor.fone) === '556284277070') ? EVOLUTION_INSTANCE_TIKTOK : EVOLUTION_INSTANCE;
   const enviarAviso = async (fone, msg) => {
     let r = await enviarWhatsApp(fone, msg, instanciaAviso);
     if (simulado && simulado.debug) simulado.debug.push({ instancia_tentada: instanciaAviso, http: r._httpStatus, ok: r._ok, resposta: r._ok ? undefined : r });
