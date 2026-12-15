@@ -4261,10 +4261,12 @@ app.get('/api/admin/migrar-funil-corretor', basicAuthAdminOuSdr, semCorretor, as
 // Não manda WhatsApp (pra não disparar dezenas de avisos de uma vez).
 app.post('/api/leads/mover-em-massa', basicAuthAdminOuSdr, semCorretor, async (req, res) => {
   try {
-    if (req.authTipo === 'sdr') return res.status(403).json({ ok: false, erro: 'Só a Juliane ou o admin.' });
+    const ehSdr = req.authTipo === 'sdr';
     const ids = (Array.isArray(req.body.ids) ? req.body.ids : []).map(x => parseInt(x, 10)).filter(Boolean).slice(0, 300);
     if (!ids.length) return res.status(400).json({ ok: false, erro: 'Nenhum card selecionado.' });
     const para = String(req.body.para || '').trim();
+    // A Bruna (login SDR) só pode mandar pro Reaquecimento os cards que são DELA (corretor = Bruna SDR).
+    if (ehSdr && para !== '__reaquecimento__') return res.status(403).json({ ok: false, erro: 'Só a Juliane ou o admin.' });
     if (para === '__reaquecimento__') {
       const r = await pool.query(
         `UPDATE leads
@@ -4275,7 +4277,7 @@ app.post('/api/leads/mover-em-massa', basicAuthAdminOuSdr, semCorretor, async (r
                 corretor = NULL, carteira_sdr = true, status = 'Reaquecendo', status_alterado_em = now(),
                 reaquecido_em = COALESCE(reaquecido_em, now()),
                 perdido_corretor = false, perdido_corretor_funil = NULL, perdido_corretor_em = NULL
-          WHERE id = ANY($1::int[]) RETURNING id`, [ids]);
+          WHERE id = ANY($1::int[])` + (ehSdr ? ` AND corretor = 'Bruna SDR'` : '') + ` RETURNING id`, [ids]);
       for (const x of r.rows) registrarPostTimeline(x.id, 'sistema', 'Enviado para o CRM - SDR REAQUECIMENTO', autorTimeline(req)).catch(() => {});
       return res.json({ ok: true, movidos: r.rowCount, para: 'Reaquecimento da Bruna' });
     }
