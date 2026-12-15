@@ -1618,17 +1618,27 @@ async function processarLeadMeta(leadgenId, simulado = null) {
     (email ? `email: ${email}\n` : '') +
     `\ncorretor: ${corretor.nome}`;
 
-  // Campanha Res Damasco: os avisos saem pelo número final 1116 (instância diniz-tiktok).
-  // Se essa instância falhar (desconectada, etc.), cai na instância padrão pra não perder o aviso.
-  // Também usa a instância do 1116 sempre que o destinatário for o próprio número da instância padrão (7070, Bruna SDR) —
-  // o WhatsApp não notifica mensagem enviada pro próprio número.
-  const instanciaAviso = (/damasco/.test(normalizarTexto(todosNomes)) || String(corretor.fone) === '556284277070') ? EVOLUTION_INSTANCE_TIKTOK : EVOLUTION_INSTANCE;
+  // Campanha Res Damasco: os avisos saem pelo número final 1116 (instância "diniz tiktok"); as demais, pelo 7070 (diniz-leads-olx).
+  // Regra geral: o WhatsApp não notifica mensagem enviada pro PRÓPRIO número — se o destinatário for o número da
+  // instância escolhida (ex: Bruna SDR no 7070, ou a supervisão no 1116), o aviso sai pela outra instância.
+  // Se a instância escolhida falhar (desconectada, etc.), tenta a outra pra não perder o aviso.
+  const NUM_INSTANCIA = {};
+  NUM_INSTANCIA[EVOLUTION_INSTANCE] = '556284277070';
+  NUM_INSTANCIA[EVOLUTION_INSTANCE_TIKTOK] = '556296741116';
+  const outraInstancia = (i) => (i === EVOLUTION_INSTANCE_TIKTOK ? EVOLUTION_INSTANCE : EVOLUTION_INSTANCE_TIKTOK);
+  const preferidaAviso = /damasco/.test(normalizarTexto(todosNomes)) ? EVOLUTION_INSTANCE_TIKTOK : EVOLUTION_INSTANCE;
   const enviarAviso = async (fone, msg) => {
-    let r = await enviarWhatsApp(fone, msg, instanciaAviso);
-    if (simulado && simulado.debug) simulado.debug.push({ instancia_tentada: instanciaAviso, http: r._httpStatus, ok: r._ok, resposta: r._ok ? undefined : r });
-    if (!r._ok && instanciaAviso !== EVOLUTION_INSTANCE) {
-      console.error('[Meta] Instância "' + instanciaAviso + '" falhou — reenviando pela instância padrão.');
-      r = await enviarWhatsApp(fone, msg, EVOLUTION_INSTANCE);
+    let inst = preferidaAviso;
+    const digitos = String(fone || '').replace(/\D/g, '');
+    if (digitos && digitos === NUM_INSTANCIA[inst]) inst = outraInstancia(inst);
+    let r = await enviarWhatsApp(fone, msg, inst);
+    if (simulado && simulado.debug) simulado.debug.push({ instancia_usada: inst, http: r._httpStatus, ok: r._ok, resposta: r._ok ? undefined : r });
+    if (!r._ok) {
+      const alt = outraInstancia(inst);
+      if (digitos !== NUM_INSTANCIA[alt]) {
+        console.error('[Meta] Instância "' + inst + '" falhou — reenviando pela "' + alt + '".');
+        r = await enviarWhatsApp(fone, msg, alt);
+      }
     }
     return r;
   };
@@ -1636,7 +1646,9 @@ async function processarLeadMeta(leadgenId, simulado = null) {
     const rc = await enviarAviso(corretor.fone, texto);
     if (simulado && simulado.debug) simulado.debug.push({ para: 'corretor ' + corretor.nome, http: rc._httpStatus, ok: rc._ok, resposta: rc._ok ? undefined : rc });
   }
-  if (NUMERO_SUPERVISAO) {
+  // Se quem dispara é o próprio número da supervisão (ex: Res Damasco, disparo pelo 1116), não espelha a cópia pra si mesmo.
+  const supervisaoEhODisparo = String(NUMERO_SUPERVISAO || '').replace(/\D/g, '') === NUM_INSTANCIA[preferidaAviso];
+  if (NUMERO_SUPERVISAO && !supervisaoEhODisparo) {
     try {
       const rs = await enviarAviso(NUMERO_SUPERVISAO, (simulado && !simulado.real ? '🧪 TESTE (não foi enviado ao corretor)\n' : '') + texto);
       if (simulado && simulado.debug) simulado.debug.push({ para: 'supervisão (final ' + String(NUMERO_SUPERVISAO).slice(-4) + ')', http: rs._httpStatus, ok: rs._ok, resposta: rs._ok ? undefined : rs });
