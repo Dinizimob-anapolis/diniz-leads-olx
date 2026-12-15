@@ -205,6 +205,7 @@ const CORRETOR_HTML = `<!DOCTYPE html>
   .barra-selecao select { padding: 7px 8px; border-radius: 8px; border: 1px solid #555; background: #222; color: #fff; font-size: 14px; }
   .barra-selecao button { border: 0; border-radius: 8px; padding: 8px 14px; font-weight: 700; cursor: pointer; font-size: 14px; }
   .barra-selecao .sel-mover { background: #d4a017; color: #111; }
+  .barra-selecao .sel-reaq { background: #f2941c; color: #111; }
   .barra-selecao .sel-limpar { background: #333; color: #fff; }
   .lead.reaquecer { border-color: var(--warn-border); background: linear-gradient(180deg, var(--warn-bg), var(--card) 32px); }
   .lead.atrasado { border-color: #e0453f !important; background: linear-gradient(180deg, #fdecec, var(--card) 32px); box-shadow: 0 0 0 2px #e0453f33; }
@@ -1163,6 +1164,7 @@ function abrirModalLead(id) {
         <select id="modal-transferir"><option value="">Escolha o corretor…</option>\${CORRETORES_DESTINO.map(c => \`<option value="\${c}">\${c}</option>\`).join('')}</select>
         <button type="button" class="primary-btn" id="modal-transferir-btn" style="background:#f2941c;white-space:nowrap;">➡ Transferir</button>
       </div>
+      \${!somenteLeitura(lead) ? \`<button type="button" class="close-btn" id="modal-reaq-btn" style="width:100%;margin-top:8px;color:#b5720a;border-color:#f2c27a;">♻️ Sem retorno — mandar pro Reaquecimento</button>\` : ''}
     \` : ''}
 
     \${mostrarCampoVisitas(lead) ? \`
@@ -1274,6 +1276,16 @@ function abrirModalLead(id) {
             if (!data.avisado) alert('Transferido para ' + data.para + ', mas não consegui avisar no WhatsApp. Avise manualmente.');
           })
           .catch(() => { alert('Não consegui transferir. Confere a internet e tenta de novo.'); btnTransferir.disabled = false; btnTransferir.textContent = '➡ Transferir'; });
+      });
+    });
+  }
+  const btnReaq = document.getElementById('modal-reaq-btn');
+  if (btnReaq) {
+    btnReaq.addEventListener('click', () => {
+      if (!confirm('Mandar "' + (lead.nome || 'esse card') + '" pro CRM - SDR REAQUECIMENTO? Ele sai do seu CRM e vai pra coluna Reaquecendo.')) return;
+      btnReaq.disabled = true;
+      salvarBlocoTexto(id, lead, () => {
+        enviarProReaquecimento([id], () => { fecharModal(); carregar(); mostrarFlashSalvoGrande(); }, () => { btnReaq.disabled = false; });
       });
     });
   }
@@ -1712,7 +1724,28 @@ function atualizarBarraSelecao() {
   barra.innerHTML = '<span><b>' + n + '</b> selecionado' + (n > 1 ? 's' : '') + '</span><span>Mover para</span>'
     + '<select id="sel-destino" onchange="DESTINO_SELECAO = this.value">'
     + COLUNAS.map(function (c) { return '<option value="' + c + '"' + (c === DESTINO_SELECAO ? ' selected' : '') + '>' + rotulo(c) + '</option>'; }).join('')
-    + '</select><button class="sel-mover" onclick="moverSelecionados(DESTINO_SELECAO)">Mover</button><button class="sel-limpar" onclick="limparSelecao()">Limpar</button>';
+    + '</select><button class="sel-mover" onclick="moverSelecionados(DESTINO_SELECAO)">Mover</button><button class="sel-reaq" onclick="reaquecerSelecionados()">♻️ Mandar pro Reaquecimento</button><button class="sel-limpar" onclick="limparSelecao()">Limpar</button>';
+}
+function enviarProReaquecimento(ids, ok, falha) {
+  fetch('/api/leads/mover-em-massa', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: ids, para: '__reaquecimento__' }) })
+    .then(function (r) { return r.json(); })
+    .then(function (data) {
+      if (!data.ok) { alert('Não mandou pro Reaquecimento: ' + (data.erro || 'erro')); if (falha) falha(); return; }
+      if (data.movidos < ids.length) alert('Só ' + data.movidos + ' de ' + ids.length + ' foram pro Reaquecimento. Os outros não são cards seus.');
+      if (ok) ok(data);
+    })
+    .catch(function () { alert('Não consegui mandar. Confere a internet e tenta de novo.'); if (falha) falha(); });
+}
+function reaquecerSelecionados() {
+  var ids = Array.from(SELECIONADOS).filter(function (id) {
+    var l = TODOS_LEADS.find(function (x) { return String(x.id) === String(id); });
+    return l && !somenteLeitura(l);
+  });
+  if (!ids.length) { limparSelecao(); return; }
+  if (!confirm('Mandar ' + ids.length + ' card(s) pro CRM - SDR REAQUECIMENTO? Eles saem do seu CRM e vão pra coluna Reaquecendo.')) return;
+  var barra = document.getElementById('barra-selecao');
+  if (barra) barra.innerHTML = '<span>Mandando ' + ids.length + ' card(s) pro Reaquecimento...</span>';
+  enviarProReaquecimento(ids, function () { SELECIONADOS.clear(); carregar(); }, function () { atualizarBarraSelecao(); });
 }
 async function moverSelecionados(novoStatus) {
   var ids = Array.from(SELECIONADOS).filter(function (id) {
