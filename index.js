@@ -49,7 +49,7 @@ const CYDA       = '5562993652226';
 
 // Número de supervisão: pra onde vão os avisos de controle (resumo, distribuição,
 // lead identificado, etc). A ideia é apontar pro número NOVO conectado na
-// instância `diniz-leads-olx` (o que vai substituir o 556284277070) — assim
+// instância `diniz-leads-olx` (o que vai substituir o 5562996488279) — assim
 // Juliane acompanha direto nesse WhatsApp, em vez de receber num número separado.
 // IMPORTANTE: defina NUMERO_SUPERVISAO no Railway com o número novo (formato
 // 55DDDNUMERO, só dígitos) assim que ele estiver conectado. Até lá, cai no
@@ -73,8 +73,8 @@ const TELEFONES_CORRETORES = {
   'renata': { nome: 'Renata', fone: '5562992670935' },
   'junior': { nome: 'Junior', fone: '5562981625610' },
   'cyda': { nome: 'Cyda', fone: '5562993652226' },
-  'bruna sdr': { nome: 'Bruna SDR', fone: '5562996488279' },
-  'bruna': { nome: 'Bruna SDR', fone: '5562996488279' },
+  'bruna sdr': { nome: 'Bruna SDR', fone: '556284277070' },
+  'bruna': { nome: 'Bruna SDR', fone: '556284277070' },
   'lucas': { nome: 'Lucas', fone: '5562981183994' },
   'michelle': { nome: 'Michelle', fone: '5562994494723' },
   'patricia': { nome: 'Patricia', fone: '5562984888731' },
@@ -88,7 +88,7 @@ const CORRETORES_META = [
   { nome: 'Michelle', fone: '5562994494723' },
   { nome: 'Junior', fone: '5562981625610' },
   { nome: 'Renata', fone: '5562992670935' },
-  { nome: 'Bruna SDR', fone: '5562996488279' },
+  { nome: 'Bruna SDR', fone: '556284277070' },
   // Rubens entra por último: foi criado pelo painel, então o rodízio dele é
   // ligado no banco (/api/admin/rodizio-meta?nome=Rubens&ligar=1).
   // Patrícia saiu do rodízio geral em 19/10/2026 (continua recebendo leads
@@ -1618,13 +1618,24 @@ async function processarLeadMeta(leadgenId, simulado = null) {
     (email ? `email: ${email}\n` : '') +
     `\ncorretor: ${corretor.nome}`;
 
+  // Campanha Res Damasco: os avisos saem pelo número final 1116 (instância diniz-tiktok).
+  // Se essa instância falhar (desconectada, etc.), cai na instância padrão pra não perder o aviso.
+  const instanciaAviso = /damasco/.test(normalizarTexto(todosNomes)) ? EVOLUTION_INSTANCE_TIKTOK : EVOLUTION_INSTANCE;
+  const enviarAviso = async (fone, msg) => {
+    let r = await enviarWhatsApp(fone, msg, instanciaAviso);
+    if (!r._ok && instanciaAviso !== EVOLUTION_INSTANCE) {
+      console.error('[Meta] Instância "' + instanciaAviso + '" falhou — reenviando pela instância padrão.');
+      r = await enviarWhatsApp(fone, msg, EVOLUTION_INSTANCE);
+    }
+    return r;
+  };
   if (!simulado || simulado.real) {
-    const rc = await enviarWhatsApp(corretor.fone, texto);
+    const rc = await enviarAviso(corretor.fone, texto);
     if (simulado && simulado.debug) simulado.debug.push({ para: 'corretor ' + corretor.nome, http: rc._httpStatus, ok: rc._ok, resposta: rc._ok ? undefined : rc });
   }
   if (NUMERO_SUPERVISAO) {
     try {
-      const rs = await enviarWhatsApp(NUMERO_SUPERVISAO, (simulado && !simulado.real ? '🧪 TESTE (não foi enviado ao corretor)\n' : '') + texto);
+      const rs = await enviarAviso(NUMERO_SUPERVISAO, (simulado && !simulado.real ? '🧪 TESTE (não foi enviado ao corretor)\n' : '') + texto);
       if (simulado && simulado.debug) simulado.debug.push({ para: 'supervisão (final ' + String(NUMERO_SUPERVISAO).slice(-4) + ')', http: rs._httpStatus, ok: rs._ok, resposta: rs._ok ? undefined : rs });
     } catch (e) { console.error('[Meta] aviso supervisão:', e.message); }
   }
