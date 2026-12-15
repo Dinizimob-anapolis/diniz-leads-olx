@@ -41,7 +41,7 @@ function getOAuthClient() {
 // ─── CONFIGURAÇÕES ───────────────────────────────────────────
 const EVOLUTION_URL = 'https://evolution-api-production-5e4f.up.railway.app';
 const EVOLUTION_INSTANCE = process.env.EVOLUTION_INSTANCE || 'diniz-leads-olx';
-const EVOLUTION_INSTANCE_TIKTOK = 'diniz-tiktok';
+const EVOLUTION_INSTANCE_TIKTOK = process.env.EVOLUTION_INSTANCE_TIKTOK || 'diniz-tiktok';
 const EVOLUTION_TOKEN = 'A0929C1CF6C5-4E04-9FFB-3A4B073EE943';
 
 const JULIANE_LL = '5562992166458';
@@ -1623,6 +1623,7 @@ async function processarLeadMeta(leadgenId, simulado = null) {
   const instanciaAviso = /damasco/.test(normalizarTexto(todosNomes)) ? EVOLUTION_INSTANCE_TIKTOK : EVOLUTION_INSTANCE;
   const enviarAviso = async (fone, msg) => {
     let r = await enviarWhatsApp(fone, msg, instanciaAviso);
+    if (simulado && simulado.debug) simulado.debug.push({ instancia_tentada: instanciaAviso, http: r._httpStatus, ok: r._ok, resposta: r._ok ? undefined : r });
     if (!r._ok && instanciaAviso !== EVOLUTION_INSTANCE) {
       console.error('[Meta] Instância "' + instanciaAviso + '" falhou — reenviando pela instância padrão.');
       r = await enviarWhatsApp(fone, msg, EVOLUTION_INSTANCE);
@@ -1649,6 +1650,19 @@ async function processarLeadMeta(leadgenId, simulado = null) {
   return corretor.nome;
 }
 
+
+// Lista as instâncias do Evolution (nome, número conectado e status) — pra descobrir o nome certo de cada número.
+app.get('/api/admin/instancias-evolution', basicAuth, async (req, res) => {
+  try {
+    const r = await fetch(`${EVOLUTION_URL}/instance/fetchInstances`, { headers: { apikey: EVOLUTION_TOKEN } });
+    const dados = await r.json();
+    const lista = (Array.isArray(dados) ? dados : []).map(i => {
+      const x = i.instance || i;
+      return { nome: x.name || x.instanceName || i.name, numero: String(x.ownerJid || x.owner || i.ownerJid || '').replace(/@.*/, ''), status: x.connectionStatus || x.status || i.connectionStatus };
+    });
+    res.json({ ok: r.ok, http: r.status, instancia_padrao: EVOLUTION_INSTANCE, instancia_tiktok: EVOLUTION_INSTANCE_TIKTOK, instancias: lista });
+  } catch (err) { res.status(500).json({ ok: false, erro: err.message }); }
+});
 
 // ─── ROTA DE TESTE: simula a chegada de um lead do Meta ──────
 // Passa por todo o caminho (campanha → corretor → WhatsApp → CRM) sem depender do Meta.
