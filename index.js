@@ -78,6 +78,7 @@ const TELEFONES_CORRETORES = {
   'lucas': { nome: 'Lucas', fone: '5562981183994' },
   'michelle': { nome: 'Michelle', fone: '5562994494723' },
   'patricia': { nome: 'Patricia', fone: '5562984888731' },
+  'bruno': { nome: 'Bruno', fone: '5562992247709' },
 };
 
 // Rodízio dos leads do META (Lead Ads) — lista PRÓPRIA, separada da OLX/Canal Pro
@@ -1579,7 +1580,12 @@ async function processarLeadMeta(leadgenId, simulado = null) {
   } else if (fixos.length > 1) {
     const chaveFixa = 'indice_rodizio_meta_campanha_' + fixos.map(c => normalizarTexto(c.nome)).sort().join('_');
     const idxFixo = parseInt(await lerConfig(chaveFixa), 10) || 0;
-    corretor = fixos[idxFixo % fixos.length];
+    // Campanha com a Bruna SDR + outros corretores fixos (ex: [Bruna] [Bruno]): fora do horário dela
+    // (seg-sex 08:30–17:00), o lead vai SÓ pros outros da campanha; dentro do horário, rodízio entre todos.
+    const brunaFora = brunaForaDoHorario(simulado && simulado.agora ? new Date(simulado.agora) : new Date());
+    const candidatos = fixos.filter(c => !(brunaFora && normalizarTexto(c.nome) === normalizarTexto(CORRETOR_ABERTO_PELA_SDR)));
+    const lista = candidatos.length ? candidatos : fixos;
+    corretor = lista[idxFixo % lista.length];
     await salvarConfig(chaveFixa, String((idxFixo + 1) % fixos.length));
   }
 
