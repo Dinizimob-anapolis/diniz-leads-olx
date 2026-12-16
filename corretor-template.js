@@ -622,15 +622,24 @@ function limparFiltroData(coluna) {
 const ETAPAS_NOVAS = ['Novo', 'Conexão', 'Qualificação', 'Atendimento', 'Visita', 'Aprovação / Proposta', 'Fechamento', 'Venda'];
 // Funil da Cyda (locação) — dez/2026. Os nomes antigos ficam em MAPA_PARA_LOCACAO só pra exibir cards que ainda não foram migrados.
 const ETAPAS_ANTIGAS = ['Novo Lead', 'Em Atendimento', 'Visita Agendada', 'Análise Cadastral', 'Contrato Assinado', 'Locação Futura', 'Desistência / Já Alugou', 'Venda'];
-const MAPA_PARA_LOCACAO = { 'Novo': 'Novo Lead', 'Reaquecido': 'Em Atendimento', 'Conexão': 'Em Atendimento', 'Aguardando retorno': 'Em Atendimento', 'Qualificação': 'Em Atendimento', 'Atendimento': 'Em Atendimento', 'Em negociação': 'Em Atendimento', 'Visita': 'Visita Agendada', 'Aguardando documentação': 'Análise Cadastral', 'Aguardando aprovação': 'Análise Cadastral', 'Aprovação / Proposta': 'Análise Cadastral', 'Aprovado': 'Análise Cadastral', 'Fechamento': 'Análise Cadastral', 'Visita Futura': 'Locação Futura' };
+const MAPA_PARA_LOCACAO = { 'Aluguel': 'Novo Lead', 'Novo': 'Novo Lead', 'Reaquecido': 'Em Atendimento', 'Conexão': 'Em Atendimento', 'Aguardando retorno': 'Em Atendimento', 'Qualificação': 'Em Atendimento', 'Atendimento': 'Em Atendimento', 'Em negociação': 'Em Atendimento', 'Visita': 'Visita Agendada', 'Aguardando documentação': 'Análise Cadastral', 'Aguardando aprovação': 'Análise Cadastral', 'Aprovação / Proposta': 'Análise Cadastral', 'Aprovado': 'Análise Cadastral', 'Fechamento': 'Análise Cadastral', 'Visita Futura': 'Locação Futura' };
 const CORRETORES_FUNIL_ANTIGO = ['cyda', 'cida'];
-const MAPA_ETAPA_ANTIGA_NOVA = { 'Reaquecido': 'Conexão', 'Aguardando retorno': 'Conexão', 'Aguardando documentação': 'Aprovação / Proposta', 'Aguardando aprovação': 'Aprovação / Proposta', 'Aprovado': 'Fechamento', 'Em negociação': 'Fechamento', 'Novo Lead': 'Novo', 'Em Atendimento': 'Atendimento', 'Visita Agendada': 'Visita', 'Visita Futura': 'Conexão', 'Locação Futura': 'Conexão', 'Desistência / Já Alugou': 'Novo', 'Análise Cadastral': 'Aprovação / Proposta', 'Contrato Assinado': 'Venda' };
+const MAPA_ETAPA_ANTIGA_NOVA = { 'Reaquecido': 'Conexão', 'Aguardando retorno': 'Conexão', 'Aguardando documentação': 'Aprovação / Proposta', 'Aguardando aprovação': 'Aprovação / Proposta', 'Aprovado': 'Fechamento', 'Em negociação': 'Fechamento', 'Aluguel': 'Novo', 'Novo Lead': 'Novo', 'Em Atendimento': 'Atendimento', 'Visita Agendada': 'Visita', 'Visita Futura': 'Conexão', 'Locação Futura': 'Conexão', 'Desistência / Já Alugou': 'Novo', 'Análise Cadastral': 'Aprovação / Proposta', 'Contrato Assinado': 'Venda' };
 const ROTULOS_ETAPA_NOVA = { 'Novo': 'Novo / Triagem', 'Visita': 'Visita / Apresentação', 'Venda': 'Venda!' };
 function funilAntigoDe(nome) {
   const n = String(nome || '').trim().toLowerCase().normalize('NFD').replace(/[^a-z]/g, '');
   return CORRETORES_FUNIL_ANTIGO.includes(n);
 }
-function etapasDoCorretor(nome) { return funilAntigoDe(nome) ? ETAPAS_ANTIGAS : ETAPAS_NOVAS; }
+function ehBrunaSdrNome(nome) {
+  const n = String(nome || '').trim().toLowerCase().normalize('NFD').replace(/[^a-z]/g, '');
+  return n === 'brunasdr' || n === 'bruna';
+}
+// A Bruna SDR tem uma coluna extra "Aluguel" no fim (leads de aluguel que ela atende e repassa pra Cyda).
+function listaEtapasDoCorretor(nome) {
+  if (funilAntigoDe(nome)) return ETAPAS_ANTIGAS;
+  return ehBrunaSdrNome(nome) ? ETAPAS_NOVAS.concat(['Aluguel']) : ETAPAS_NOVAS;
+}
+function etapasDoCorretor(nome) { return listaEtapasDoCorretor(nome); }
 function rotuloEtapa(etapa, nomeCorretor) { return funilAntigoDe(nomeCorretor) ? etapa : (ROTULOS_ETAPA_NOVA[etapa] || etapa); }
 function etapaNoFunil(etapa, nomeCorretor) {
   const lista = etapasDoCorretor(nomeCorretor);
@@ -669,6 +678,7 @@ const CORES_COLUNA = {
   'Análise Cadastral':        { header: '#2d9cdb', accent: '#2d9cdb', texto: '#ffffff' },
   'Contrato Assinado':        { header: '#17a34a', accent: '#17a34a', texto: '#ffffff' },
   'Desistência / Já Alugou':  { header: '#6b7280', accent: '#6b7280', texto: '#ffffff' },
+  'Aluguel':                  { header: '#0d9488', accent: '#0d9488', texto: '#ffffff' },
 };
 
 function statusDoLead(lead) {
