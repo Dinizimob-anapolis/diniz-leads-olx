@@ -124,11 +124,11 @@ const MAPA_ETAPA_ANTIGA_NOVA = {
   'Reaquecido': 'Conexão', 'Aguardando retorno': 'Conexão',
   'Aguardando documentação': 'Aprovação / Proposta', 'Aguardando aprovação': 'Aprovação / Proposta',
   'Aprovado': 'Fechamento', 'Em negociação': 'Fechamento',
-  'Novo Lead': 'Novo', 'Em Atendimento': 'Atendimento', 'Visita Agendada': 'Visita', 'Visita Futura': 'Conexão', 'Locação Futura': 'Conexão', 'Desistência / Já Alugou': 'Novo', 'Análise Cadastral': 'Aprovação / Proposta', 'Contrato Assinado': 'Venda',
+  'Aluguel': 'Novo', 'Novo Lead': 'Novo', 'Em Atendimento': 'Atendimento', 'Visita Agendada': 'Visita', 'Visita Futura': 'Conexão', 'Locação Futura': 'Conexão', 'Desistência / Já Alugou': 'Novo', 'Análise Cadastral': 'Aprovação / Proposta', 'Contrato Assinado': 'Venda',
 };
 // Funil da Cyda (locação, dez/2026): converte qualquer etapa antiga/nova pra locação.
 const ETAPAS_LOCACAO = ['Novo Lead', 'Em Atendimento', 'Visita Agendada', 'Análise Cadastral', 'Contrato Assinado', 'Locação Futura', 'Desistência / Já Alugou', 'Venda'];
-const MAPA_PARA_LOCACAO = { 'Novo': 'Novo Lead', 'Reaquecido': 'Em Atendimento', 'Conexão': 'Em Atendimento', 'Aguardando retorno': 'Em Atendimento', 'Qualificação': 'Em Atendimento', 'Atendimento': 'Em Atendimento', 'Em negociação': 'Em Atendimento', 'Visita': 'Visita Agendada', 'Aguardando documentação': 'Análise Cadastral', 'Aguardando aprovação': 'Análise Cadastral', 'Aprovação / Proposta': 'Análise Cadastral', 'Aprovado': 'Análise Cadastral', 'Fechamento': 'Análise Cadastral', 'Visita Futura': 'Locação Futura' };
+const MAPA_PARA_LOCACAO = { 'Aluguel': 'Novo Lead', 'Novo': 'Novo Lead', 'Reaquecido': 'Em Atendimento', 'Conexão': 'Em Atendimento', 'Aguardando retorno': 'Em Atendimento', 'Qualificação': 'Em Atendimento', 'Atendimento': 'Em Atendimento', 'Em negociação': 'Em Atendimento', 'Visita': 'Visita Agendada', 'Aguardando documentação': 'Análise Cadastral', 'Aguardando aprovação': 'Análise Cadastral', 'Aprovação / Proposta': 'Análise Cadastral', 'Aprovado': 'Análise Cadastral', 'Fechamento': 'Análise Cadastral', 'Visita Futura': 'Locação Futura' };
 const MAPA_ETAPA_NOVA_ANTIGA = {
   'Conexão': 'Reaquecido', 'Qualificação': 'Aguardando retorno', 'Atendimento': 'Aguardando retorno',
   'Aprovação / Proposta': 'Aguardando aprovação', 'Fechamento': 'Em negociação',
@@ -574,10 +574,11 @@ async function initDb() {
       UPDATE leads SET
         contatou = contatou OR (status_corretor IS NOT NULL AND status_corretor NOT IN ('Novo', 'Novo Lead')),
         documentacao = documentacao OR status_corretor IN ('Análise Cadastral', 'Contrato Assinado', 'Visita Agendada', 'Aguardando documentação', 'Aguardando aprovação', 'Aprovado', 'Visita', 'Em negociação', 'Venda', 'Aprovação / Proposta', 'Fechamento'),
-        aprovado = aprovado OR status_corretor IN ('Aprovado', 'Venda', 'Fechamento', 'Contrato Assinado'),
+        aprovado = aprovado OR status_corretor IN ('Aprovado', 'Venda', 'Fechamento'),
         visita = visita OR status_corretor IN ('Visita', 'Visita Agendada'),
-        proposta = proposta OR status_corretor IN ('Em negociação', 'Venda', 'Fechamento', 'Contrato Assinado'),
-        venda = venda OR status_corretor IN ('Venda', 'Contrato Assinado'),
+        proposta = proposta OR status_corretor IN ('Em negociação', 'Venda', 'Fechamento'),
+        -- Aluguel (Cyda) NÃO conta como venda.
+        venda = venda OR (status_corretor = 'Venda' AND lower(coalesce(corretor,'')) NOT IN ('cyda','cida')),
         sem_retorno = CASE WHEN status_corretor = 'Sem retorno' THEN true ELSE sem_retorno END
       WHERE status_corretor IS NOT NULL
       RETURNING id
@@ -3207,11 +3208,12 @@ app.get('/api/analytics', basicAuthAdminOuSdr, async (req, res) => {
     // pelo campo direto (não são etapa de coluna que se arrasta por engano).
     const DWELL = `status_corretor_alterado_em <= now() - interval '12 hours'`;
     const COND_CONTATOU = `contatou`;
-    const COND_APROVADO = `(status_corretor IN ('Aprovado','Fechamento','Contrato Assinado') AND ${DWELL})`;
+    const COND_APROVADO = `(status_corretor IN ('Aprovado','Fechamento') AND ${DWELL})`;
     const COND_VISITA = `(status_corretor IN ('Visita','Visita Agendada') AND ${DWELL})`;
     const COND_EM_NEGOCIACAO = `(status_corretor IN ('Em negociação','Aprovação / Proposta','Análise Cadastral') AND ${DWELL})`;
     const COND_PROPOSTA = `proposta`;
-    const COND_VENDA = `(status_corretor IN ('Venda','Contrato Assinado') AND ${DWELL})`;
+    // Aluguel (leads da Cyda) não é contabilizado como venda.
+    const COND_VENDA = `(status_corretor = 'Venda' AND lower(coalesce(corretor,'')) NOT IN ('cyda','cida') AND ${DWELL})`;
     const COND_SEM_RETORNO = `sem_retorno`;
 
     // Período anterior (mesma duração, logo antes) — pra mostrar variação.
@@ -3996,7 +3998,7 @@ app.patch('/api/leads/:id', basicAuthAdminOuSdr, async (req, res) => {
         'Visita': 2,
         'Visita Agendada': 2,
         'Análise Cadastral': 3,
-        'Contrato Assinado': 7,
+        'Contrato Assinado': 3,
         'Aguardando documentação': 3,
         'Aguardando aprovação': 4,
         'Aprovado': 5,
@@ -4008,7 +4010,7 @@ app.patch('/api/leads/:id', basicAuthAdminOuSdr, async (req, res) => {
       const rank = RANK_STATUS_CORRETOR[valorFinal] || 0;
       const contatouFlag = valorFinal !== 'Novo' && valorFinal !== 'Novo Lead';
       const documentacaoFlag = rank >= 3;
-      const aprovadoFlag = valorFinal === 'Aprovado' || valorFinal === 'Venda' || valorFinal === 'Fechamento' || valorFinal === 'Contrato Assinado';
+      const aprovadoFlag = valorFinal === 'Aprovado' || valorFinal === 'Venda' || valorFinal === 'Fechamento';
       const visitaFlag = valorFinal === 'Visita' || valorFinal === 'Visita Agendada';
       const propostaFlag = rank >= 6;
       const vendaFlag = rank >= 7;
@@ -4025,7 +4027,7 @@ app.patch('/api/leads/:id', basicAuthAdminOuSdr, async (req, res) => {
              aprovado = aprovado OR $5,
              visita = visita OR $6,
              proposta = proposta OR $7,
-             venda = venda OR $8,
+             venda = venda OR ($8 AND lower(coalesce(corretor,'')) NOT IN ('cyda','cida')),
              sem_retorno = $9,
              reaquecido_sdr = reaquecido_sdr OR ($1 = 'Reaquecido')
          WHERE id = $2`,
@@ -4330,7 +4332,10 @@ app.get('/api/admin/migrar-funil-cyda', basicAuthAdminOuSdr, semCorretor, async 
         }
       }
     }
-    res.json({ ok: true, aplicado: aplicar, total_cards_da_cyda: r.rows.length, cards_que_mudam: mudam, resumo });
+    // Aluguel não conta como venda: zera o marcador "venda" dos cards da Cyda.
+    const comVenda = await pool.query(`SELECT count(*)::int AS n FROM leads WHERE lower(corretor) IN ('cyda','cida') AND venda IS TRUE`);
+    if (aplicar) await pool.query(`UPDATE leads SET venda = false WHERE lower(corretor) IN ('cyda','cida') AND venda IS TRUE`);
+    res.json({ ok: true, aplicado: aplicar, total_cards_da_cyda: r.rows.length, cards_que_mudam: mudam, cards_da_cyda_que_deixam_de_contar_como_venda: comVenda.rows[0].n, resumo });
   } catch (err) {
     console.error('Erro em migrar-funil-cyda:', err);
     res.status(500).json({ ok: false, erro: err.message });
@@ -5709,7 +5714,7 @@ app.post('/api/leads/:id/timeline', basicAuthAdminOuSdr, async (req, res) => {
 // levantar em qual funil cada lead foi perdido. Reativar devolve o lead pra coluna.
 // board 'sdr' = funil da SDR (campo status); board 'corretor' = funil do corretor (status_corretor).
 const FUNIS_PERDIDO = ['Novo', 'Reaquecendo', 'Aguardando retorno', 'Repassado ao corretor', 'Visita agendada', 'Compra futura', 'Já comprou', 'Venda efetuada'];
-const FUNIS_PERDIDO_CORRETOR = ['Novo', 'Reaquecido', 'Aguardando retorno', 'Visita', 'Aguardando documentação', 'Aguardando aprovação', 'Aprovado', 'Em negociação', 'Venda', 'Conexão', 'Qualificação', 'Atendimento', 'Aprovação / Proposta', 'Fechamento', ...ETAPAS_LOCACAO];
+const FUNIS_PERDIDO_CORRETOR = ['Novo', 'Reaquecido', 'Aguardando retorno', 'Visita', 'Aguardando documentação', 'Aguardando aprovação', 'Aprovado', 'Em negociação', 'Venda', 'Conexão', 'Qualificação', 'Atendimento', 'Aprovação / Proposta', 'Fechamento', ...ETAPAS_LOCACAO, 'Aluguel'];
 app.post('/api/leads/:id/perdido', basicAuthAdminOuSdr, async (req, res) => {
   try {
     const id = parseInt(req.params.id, 10);
@@ -5796,7 +5801,7 @@ app.get('/api/relatorio-mensal', basicAuthAdminOuSdr, async (req, res) => {
               to_char(l.distribuido_em AT TIME ZONE 'America/Sao_Paulo', 'DD/MM') AS data_local,
               to_char(l.distribuido_em AT TIME ZONE 'America/Sao_Paulo', 'HH24:MI') AS hora_local,
               EXTRACT(day FROM l.distribuido_em AT TIME ZONE 'America/Sao_Paulo')::int AS dia_local,
-              EXISTS (SELECT 1 FROM lead_historico_status h WHERE h.lead_id = l.id AND h.status_corretor IN ('Aprovado','Fechamento','Contrato Assinado')) AS passou_aprovado
+              EXISTS (SELECT 1 FROM lead_historico_status h WHERE h.lead_id = l.id AND h.status_corretor IN ('Aprovado','Fechamento')) AS passou_aprovado
          FROM leads l
         WHERE (l.distribuido_em AT TIME ZONE 'America/Sao_Paulo') >= ($1::text || '-01')::date
           AND (l.distribuido_em AT TIME ZONE 'America/Sao_Paulo') < (($1::text || '-01')::date + interval '1 month')
