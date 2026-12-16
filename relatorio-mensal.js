@@ -31,7 +31,8 @@ function montarLinhasRelatorio(rows) {
     const reaq = !!l.reaquecido_sdr;
     const tipo = l.origem === 'SDR' ? 'Base SDR' : (reaq ? 'Reaquecido' : 'Novo');
     const etapa = (l.corretor ? l.status_corretor : l.status) || '—';
-    const aprov = !!l.passou_aprovado || l.status_corretor === 'Aprovado' || l.status_corretor === 'Fechamento' || l.status_corretor === 'Contrato Assinado' || l.status_corretor === 'Venda' || l.status === 'Venda efetuada';
+    const alug = ['cyda', 'cida'].includes(String(l.corretor || '').trim().toLowerCase().normalize('NFD').replace(/[^a-z]/g, ''));
+    const aprov = !alug && (!!l.passou_aprovado || l.status_corretor === 'Aprovado' || l.status_corretor === 'Fechamento' || l.status_corretor === 'Venda' || l.status === 'Venda efetuada'); // aluguel (Cyda) não conta como venda/aprovado
     return {
       id: l.id, nome: titulo(l.nome), fone: formatarFone(l.whatsapp), origem: l.origem || '—',
       camp, emp: empreendimentoDe(camp), corretor: l.corretor || 'Sem corretor (SDR)',
