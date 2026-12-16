@@ -124,7 +124,11 @@ const MAPA_ETAPA_ANTIGA_NOVA = {
   'Reaquecido': 'Conexão', 'Aguardando retorno': 'Conexão',
   'Aguardando documentação': 'Aprovação / Proposta', 'Aguardando aprovação': 'Aprovação / Proposta',
   'Aprovado': 'Fechamento', 'Em negociação': 'Fechamento',
+  'Novo Lead': 'Novo', 'Em Atendimento': 'Atendimento', 'Visita Agendada': 'Visita', 'Visita Futura': 'Conexão', 'Locação Futura': 'Conexão', 'Análise Cadastral': 'Aprovação / Proposta', 'Contrato Assinado': 'Venda',
 };
+// Funil da Cyda (locação, dez/2026): converte qualquer etapa antiga/nova pra locação.
+const ETAPAS_LOCACAO = ['Novo Lead', 'Em Atendimento', 'Visita Agendada', 'Visita Futura', 'Locação Futura', 'Análise Cadastral', 'Contrato Assinado', 'Venda'];
+const MAPA_PARA_LOCACAO = { 'Novo': 'Novo Lead', 'Reaquecido': 'Em Atendimento', 'Conexão': 'Em Atendimento', 'Aguardando retorno': 'Em Atendimento', 'Qualificação': 'Em Atendimento', 'Atendimento': 'Em Atendimento', 'Em negociação': 'Em Atendimento', 'Visita': 'Visita Agendada', 'Aguardando documentação': 'Análise Cadastral', 'Aguardando aprovação': 'Análise Cadastral', 'Aprovação / Proposta': 'Análise Cadastral', 'Aprovado': 'Análise Cadastral', 'Fechamento': 'Análise Cadastral' };
 const MAPA_ETAPA_NOVA_ANTIGA = {
   'Conexão': 'Reaquecido', 'Qualificação': 'Aguardando retorno', 'Atendimento': 'Aguardando retorno',
   'Aprovação / Proposta': 'Aguardando aprovação', 'Fechamento': 'Em negociação',
@@ -136,7 +140,7 @@ function funilAntigoDoCorretor(nome) {
 // Converte o nome da etapa pro funil do corretor de destino (novo ou antigo).
 function etapaParaCorretor(nomeCorretor, etapa) {
   if (!etapa) return etapa;
-  return funilAntigoDoCorretor(nomeCorretor) ? (MAPA_ETAPA_NOVA_ANTIGA[etapa] || etapa) : (MAPA_ETAPA_ANTIGA_NOVA[etapa] || etapa);
+  return funilAntigoDoCorretor(nomeCorretor) ? (MAPA_PARA_LOCACAO[etapa] || etapa) : (MAPA_ETAPA_ANTIGA_NOVA[etapa] || etapa);
 }
 
 
@@ -568,12 +572,12 @@ async function initDb() {
   try {
     const atualizados = await pool.query(`
       UPDATE leads SET
-        contatou = contatou OR (status_corretor IS NOT NULL AND status_corretor <> 'Novo'),
-        documentacao = documentacao OR status_corretor IN ('Aguardando documentação', 'Aguardando aprovação', 'Aprovado', 'Visita', 'Em negociação', 'Venda', 'Aprovação / Proposta', 'Fechamento'),
-        aprovado = aprovado OR status_corretor IN ('Aprovado', 'Venda', 'Fechamento'),
-        visita = visita OR status_corretor = 'Visita',
-        proposta = proposta OR status_corretor IN ('Em negociação', 'Venda', 'Fechamento'),
-        venda = venda OR status_corretor = 'Venda',
+        contatou = contatou OR (status_corretor IS NOT NULL AND status_corretor NOT IN ('Novo', 'Novo Lead')),
+        documentacao = documentacao OR status_corretor IN ('Análise Cadastral', 'Contrato Assinado', 'Visita Agendada', 'Aguardando documentação', 'Aguardando aprovação', 'Aprovado', 'Visita', 'Em negociação', 'Venda', 'Aprovação / Proposta', 'Fechamento'),
+        aprovado = aprovado OR status_corretor IN ('Aprovado', 'Venda', 'Fechamento', 'Contrato Assinado'),
+        visita = visita OR status_corretor IN ('Visita', 'Visita Agendada'),
+        proposta = proposta OR status_corretor IN ('Em negociação', 'Venda', 'Fechamento', 'Contrato Assinado'),
+        venda = venda OR status_corretor IN ('Venda', 'Contrato Assinado'),
         sem_retorno = CASE WHEN status_corretor = 'Sem retorno' THEN true ELSE sem_retorno END
       WHERE status_corretor IS NOT NULL
       RETURNING id
@@ -3203,11 +3207,11 @@ app.get('/api/analytics', basicAuthAdminOuSdr, async (req, res) => {
     // pelo campo direto (não são etapa de coluna que se arrasta por engano).
     const DWELL = `status_corretor_alterado_em <= now() - interval '12 hours'`;
     const COND_CONTATOU = `contatou`;
-    const COND_APROVADO = `(status_corretor IN ('Aprovado','Fechamento') AND ${DWELL})`;
-    const COND_VISITA = `(status_corretor = 'Visita' AND ${DWELL})`;
-    const COND_EM_NEGOCIACAO = `(status_corretor IN ('Em negociação','Aprovação / Proposta') AND ${DWELL})`;
+    const COND_APROVADO = `(status_corretor IN ('Aprovado','Fechamento','Contrato Assinado') AND ${DWELL})`;
+    const COND_VISITA = `(status_corretor IN ('Visita','Visita Agendada') AND ${DWELL})`;
+    const COND_EM_NEGOCIACAO = `(status_corretor IN ('Em negociação','Aprovação / Proposta','Análise Cadastral') AND ${DWELL})`;
     const COND_PROPOSTA = `proposta`;
-    const COND_VENDA = `(status_corretor = 'Venda' AND ${DWELL})`;
+    const COND_VENDA = `(status_corretor IN ('Venda','Contrato Assinado') AND ${DWELL})`;
     const COND_SEM_RETORNO = `sem_retorno`;
 
     // Período anterior (mesma duração, logo antes) — pra mostrar variação.
@@ -3237,7 +3241,7 @@ app.get('/api/analytics', basicAuthAdminOuSdr, async (req, res) => {
           ROUND(AVG(EXTRACT(EPOCH FROM (primeiro_contato_em - distribuido_em)) / 3600.0) FILTER (WHERE primeiro_contato_em IS NOT NULL), 1) AS horas_media_resposta
         FROM leads `;
     // "Parado": lead que já tem corretor, continua em Novo/Reaquecido e foi distribuído há mais de 2 dias.
-    const COND_PARADO = `(COALESCE(NULLIF(status_corretor,''),'Novo') IN ('Novo','Reaquecido','Conexão') AND corretor IS NOT NULL AND corretor <> '' AND distribuido_em < now() - interval '2 days' AND NOT COALESCE(sem_retorno,false))`;
+    const COND_PARADO = `(COALESCE(NULLIF(status_corretor,''),'Novo') IN ('Novo','Novo Lead','Reaquecido','Conexão') AND corretor IS NOT NULL AND corretor <> '' AND distribuido_em < now() - interval '2 days' AND NOT COALESCE(sem_retorno,false))`;
 
     const [funilQ, corretorQ, origemQ, statusQ, tendenciaQ, naoIdentQ, anteriorQ, etapasQ, horasQ, campanhasQ, alertasQ] = await Promise.all([
       pool.query(`
@@ -3335,7 +3339,7 @@ app.get('/api/analytics', basicAuthAdminOuSdr, async (req, res) => {
         SELECT
           COUNT(*) FILTER (WHERE ${COND_PARADO})::int AS parados,
           COUNT(*) FILTER (WHERE tarefa_data IS NOT NULL AND tarefa_data < now() AND COALESCE(tarefa_sdr,'') <> '')::int AS tarefas_atrasadas,
-          COUNT(*) FILTER (WHERE COALESCE(NULLIF(status_corretor,''),'Novo') IN ('Novo','Reaquecido','Conexão') AND corretor IS NOT NULL AND corretor <> '' AND NOT COALESCE(sem_retorno,false))::int AS sem_movimentacao
+          COUNT(*) FILTER (WHERE COALESCE(NULLIF(status_corretor,''),'Novo') IN ('Novo','Novo Lead','Reaquecido','Conexão') AND corretor IS NOT NULL AND corretor <> '' AND NOT COALESCE(sem_retorno,false))::int AS sem_movimentacao
         FROM leads ${whereLeads}
       `, paramsLeads),
     ]);
@@ -3771,7 +3775,7 @@ app.post('/api/leads/:id/transferir', basicAuthAdminOuSdr, async (req, res) => {
       }
     }
     const marca = modo === 'reaquecimento' ? 'SDR Reaquecimento' : CORRETOR_ABERTO_PELA_SDR;
-    const colunaDestino = modo === 'reaquecimento' ? (funilAntigoDoCorretor(destino.nome) ? 'Reaquecido' : 'Conexão') : etapaParaCorretor(destino.nome, lead.status_corretor || 'Novo');
+    const colunaDestino = modo === 'reaquecimento' ? (funilAntigoDoCorretor(destino.nome) ? 'Em Atendimento' : 'Conexão') : etapaParaCorretor(destino.nome, lead.status_corretor || 'Novo');
     if (semMarca) {
       await pool.query(
         `UPDATE leads
@@ -3990,6 +3994,9 @@ app.patch('/api/leads/:id', basicAuthAdminOuSdr, async (req, res) => {
       // engano); sem_retorno reflete a coluna atual (some se ele sair dali).
       const RANK_STATUS_CORRETOR = {
         'Visita': 2,
+        'Visita Agendada': 2,
+        'Análise Cadastral': 3,
+        'Contrato Assinado': 7,
         'Aguardando documentação': 3,
         'Aguardando aprovação': 4,
         'Aprovado': 5,
@@ -3999,10 +4006,10 @@ app.patch('/api/leads/:id', basicAuthAdminOuSdr, async (req, res) => {
         'Venda': 7,
       };
       const rank = RANK_STATUS_CORRETOR[valorFinal] || 0;
-      const contatouFlag = valorFinal !== 'Novo';
+      const contatouFlag = valorFinal !== 'Novo' && valorFinal !== 'Novo Lead';
       const documentacaoFlag = rank >= 3;
-      const aprovadoFlag = valorFinal === 'Aprovado' || valorFinal === 'Venda' || valorFinal === 'Fechamento';
-      const visitaFlag = valorFinal === 'Visita';
+      const aprovadoFlag = valorFinal === 'Aprovado' || valorFinal === 'Venda' || valorFinal === 'Fechamento' || valorFinal === 'Contrato Assinado';
+      const visitaFlag = valorFinal === 'Visita' || valorFinal === 'Visita Agendada';
       const propostaFlag = rank >= 6;
       const vendaFlag = rank >= 7;
       const semRetornoFlag = valorFinal === 'Sem retorno';
@@ -4038,7 +4045,7 @@ app.patch('/api/leads/:id', basicAuthAdminOuSdr, async (req, res) => {
         // Quando a Juliane transfere pelo quadro DELA (não pela carteira da SDR), o
         // pedido vem com a coluna de destino: o card chega nessa coluna (padrão "Novo")
         // e NÃO é marcado como reaquecimento. Sem coluna = fluxo do reaquecimento.
-        const COLUNAS_DESTINO_JULIANE = ['Novo', 'Aguardando retorno', 'Visita', 'Aguardando documentação', 'Aguardando aprovação', 'Aprovado', 'Em negociação', 'Venda', 'Sem retorno', 'Conexão', 'Qualificação', 'Atendimento', 'Aprovação / Proposta', 'Fechamento'];
+        const COLUNAS_DESTINO_JULIANE = ['Novo', 'Aguardando retorno', 'Visita', 'Aguardando documentação', 'Aguardando aprovação', 'Aprovado', 'Em negociação', 'Venda', 'Sem retorno', 'Conexão', 'Qualificação', 'Atendimento', 'Aprovação / Proposta', 'Fechamento', ...ETAPAS_LOCACAO];
         const colunaPedida = req.body && req.body.coluna;
         const transferenciaDireta = req.authTipo !== 'sdr' && COLUNAS_DESTINO_JULIANE.includes(colunaPedida);
         await pool.query(
@@ -4056,7 +4063,7 @@ app.patch('/api/leads/:id', basicAuthAdminOuSdr, async (req, res) => {
                reaquecido_sdr = CASE WHEN $4 THEN reaquecido_sdr ELSE true END,
                status_corretor_alterado_em = now()
            WHERE id = $2`,
-          [valorFinal, id, transferenciaDireta ? etapaParaCorretor(valorFinal, colunaPedida) : (funilAntigoDoCorretor(valorFinal) ? 'Reaquecido' : 'Conexão'), transferenciaDireta]
+          [valorFinal, id, transferenciaDireta ? etapaParaCorretor(valorFinal, colunaPedida) : (funilAntigoDoCorretor(valorFinal) ? 'Em Atendimento' : 'Conexão'), transferenciaDireta]
         );
       } else {
         await pool.query(
@@ -4295,6 +4302,37 @@ app.get('/api/admin/migrar-funil-corretor', basicAuthAdminOuSdr, semCorretor, as
     res.json({ ok: true, aplicado: aplicar, total: alvo.length, ignorados_funil_antigo: ignoradosCyda, resumo });
   } catch (err) {
     console.error('Erro em migrar-funil-corretor:', err);
+    res.status(500).json({ ok: false, erro: err.message });
+  }
+});
+
+// Migra os cards da Cyda pro funil de locação novo (dez/2026).
+// /api/admin/migrar-funil-cyda            → prévia (não altera nada)
+// /api/admin/migrar-funil-cyda?aplicar=1  → aplica
+app.get('/api/admin/migrar-funil-cyda', basicAuthAdminOuSdr, semCorretor, async (req, res) => {
+  try {
+    if (req.authTipo === 'sdr') return res.status(403).json({ ok: false, erro: 'Só a Juliane ou o admin.' });
+    const aplicar = String(req.query.aplicar || '') === '1';
+    const r = await pool.query(`SELECT id, nome, status_corretor, perdido_corretor_funil FROM leads WHERE lower(corretor) IN ('cyda','cida')`);
+    const resumo = {};
+    let mudam = 0;
+    for (const l of r.rows) {
+      const atual = l.status_corretor || 'Novo';
+      // Decisão da Juliane (16/12/2026): TODOS os cards da Cyda vão pra coluna "Novo Lead"; ela reorganiza depois.
+      const novo = 'Novo Lead';
+      const novoFunil = l.perdido_corretor_funil ? 'Novo Lead' : null;
+      const chave = atual + ' → ' + novo;
+      resumo[chave] = (resumo[chave] || 0) + 1;
+      if (novo !== atual || novoFunil !== l.perdido_corretor_funil) {
+        mudam++;
+        if (aplicar && atual !== 'Sem retorno') {
+          await pool.query(`UPDATE leads SET status_corretor = $1, perdido_corretor_funil = $2 WHERE id = $3`, [novo, novoFunil, l.id]);
+        }
+      }
+    }
+    res.json({ ok: true, aplicado: aplicar, total_cards_da_cyda: r.rows.length, cards_que_mudam: mudam, resumo });
+  } catch (err) {
+    console.error('Erro em migrar-funil-cyda:', err);
     res.status(500).json({ ok: false, erro: err.message });
   }
 });
@@ -5671,7 +5709,7 @@ app.post('/api/leads/:id/timeline', basicAuthAdminOuSdr, async (req, res) => {
 // levantar em qual funil cada lead foi perdido. Reativar devolve o lead pra coluna.
 // board 'sdr' = funil da SDR (campo status); board 'corretor' = funil do corretor (status_corretor).
 const FUNIS_PERDIDO = ['Novo', 'Reaquecendo', 'Aguardando retorno', 'Repassado ao corretor', 'Visita agendada', 'Compra futura', 'Já comprou', 'Venda efetuada'];
-const FUNIS_PERDIDO_CORRETOR = ['Novo', 'Reaquecido', 'Aguardando retorno', 'Visita', 'Aguardando documentação', 'Aguardando aprovação', 'Aprovado', 'Em negociação', 'Venda', 'Conexão', 'Qualificação', 'Atendimento', 'Aprovação / Proposta', 'Fechamento'];
+const FUNIS_PERDIDO_CORRETOR = ['Novo', 'Reaquecido', 'Aguardando retorno', 'Visita', 'Aguardando documentação', 'Aguardando aprovação', 'Aprovado', 'Em negociação', 'Venda', 'Conexão', 'Qualificação', 'Atendimento', 'Aprovação / Proposta', 'Fechamento', ...ETAPAS_LOCACAO];
 app.post('/api/leads/:id/perdido', basicAuthAdminOuSdr, async (req, res) => {
   try {
     const id = parseInt(req.params.id, 10);
@@ -5758,7 +5796,7 @@ app.get('/api/relatorio-mensal', basicAuthAdminOuSdr, async (req, res) => {
               to_char(l.distribuido_em AT TIME ZONE 'America/Sao_Paulo', 'DD/MM') AS data_local,
               to_char(l.distribuido_em AT TIME ZONE 'America/Sao_Paulo', 'HH24:MI') AS hora_local,
               EXTRACT(day FROM l.distribuido_em AT TIME ZONE 'America/Sao_Paulo')::int AS dia_local,
-              EXISTS (SELECT 1 FROM lead_historico_status h WHERE h.lead_id = l.id AND h.status_corretor IN ('Aprovado','Fechamento')) AS passou_aprovado
+              EXISTS (SELECT 1 FROM lead_historico_status h WHERE h.lead_id = l.id AND h.status_corretor IN ('Aprovado','Fechamento','Contrato Assinado')) AS passou_aprovado
          FROM leads l
         WHERE (l.distribuido_em AT TIME ZONE 'America/Sao_Paulo') >= ($1::text || '-01')::date
           AND (l.distribuido_em AT TIME ZONE 'America/Sao_Paulo') < (($1::text || '-01')::date + interval '1 month')
