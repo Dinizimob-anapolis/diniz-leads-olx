@@ -660,9 +660,11 @@ function leadsAtivos() {
 // Na visão da SDR o "funil" é a coluna da SDR (campo status); na visão por corretor o "funil"
 // é a etapa do corretor (status_corretor) do lead.
 const ETAPAS_NOVAS = ['Novo', 'Conexão', 'Qualificação', 'Atendimento', 'Visita', 'Aprovação / Proposta', 'Fechamento', 'Venda'];
-const ETAPAS_ANTIGAS = ['Novo', 'Reaquecido', 'Aguardando retorno', 'Visita', 'Aguardando documentação', 'Aguardando aprovação', 'Aprovado', 'Em negociação', 'Venda'];
+// Funil da Cyda (locação) — dez/2026. Os nomes antigos ficam em MAPA_PARA_LOCACAO só pra exibir cards que ainda não foram migrados.
+const ETAPAS_ANTIGAS = ['Novo Lead', 'Em Atendimento', 'Visita Agendada', 'Visita Futura', 'Locação Futura', 'Análise Cadastral', 'Contrato Assinado', 'Venda'];
+const MAPA_PARA_LOCACAO = { 'Novo': 'Novo Lead', 'Reaquecido': 'Em Atendimento', 'Conexão': 'Em Atendimento', 'Aguardando retorno': 'Em Atendimento', 'Qualificação': 'Em Atendimento', 'Atendimento': 'Em Atendimento', 'Em negociação': 'Em Atendimento', 'Visita': 'Visita Agendada', 'Aguardando documentação': 'Análise Cadastral', 'Aguardando aprovação': 'Análise Cadastral', 'Aprovação / Proposta': 'Análise Cadastral', 'Aprovado': 'Análise Cadastral', 'Fechamento': 'Análise Cadastral' };
 const CORRETORES_FUNIL_ANTIGO = ['cyda', 'cida'];
-const MAPA_ETAPA_ANTIGA_NOVA = { 'Reaquecido': 'Conexão', 'Aguardando retorno': 'Conexão', 'Aguardando documentação': 'Aprovação / Proposta', 'Aguardando aprovação': 'Aprovação / Proposta', 'Aprovado': 'Fechamento', 'Em negociação': 'Fechamento' };
+const MAPA_ETAPA_ANTIGA_NOVA = { 'Reaquecido': 'Conexão', 'Aguardando retorno': 'Conexão', 'Aguardando documentação': 'Aprovação / Proposta', 'Aguardando aprovação': 'Aprovação / Proposta', 'Aprovado': 'Fechamento', 'Em negociação': 'Fechamento', 'Novo Lead': 'Novo', 'Em Atendimento': 'Atendimento', 'Visita Agendada': 'Visita', 'Visita Futura': 'Conexão', 'Locação Futura': 'Conexão', 'Análise Cadastral': 'Aprovação / Proposta', 'Contrato Assinado': 'Venda' };
 const ROTULOS_ETAPA_NOVA = { 'Novo': 'Novo / Triagem', 'Visita': 'Visita / Apresentação', 'Venda': 'Venda!' };
 function funilAntigoDe(nome) {
   const n = String(nome || '').trim().toLowerCase().normalize('NFD').replace(/[^a-z]/g, '');
@@ -672,7 +674,8 @@ function rotuloEtapa(etapa, nomeCorretor) { return funilAntigoDe(nomeCorretor) ?
 function etapaNoFunil(etapa, nomeCorretor) {
   const lista = funilAntigoDe(nomeCorretor) ? ETAPAS_ANTIGAS : ETAPAS_NOVAS;
   if (lista.includes(etapa)) return etapa;
-  if (!funilAntigoDe(nomeCorretor) && MAPA_ETAPA_ANTIGA_NOVA[etapa]) return MAPA_ETAPA_ANTIGA_NOVA[etapa];
+  if (funilAntigoDe(nomeCorretor)) return MAPA_PARA_LOCACAO[etapa] || 'Novo Lead';
+  if (MAPA_ETAPA_ANTIGA_NOVA[etapa]) return MAPA_ETAPA_ANTIGA_NOVA[etapa];
   return 'Novo';
 }
 const PERDIDO_ABERTO = new Set();
@@ -1783,10 +1786,10 @@ async function salvarCamposComRetry(id, campos) {
 const LISTA_LEADS_VISITAS = { find: (fn) => leadsAtivos().find(fn) };
 // O campo de visitas aparece quando o card está na coluna Visita ou em qualquer
 // etapa depois dela (ou se já tem visita registrada, pra o número não sumir).
-const ETAPAS_DEPOIS_DA_VISITA = ['Aguardando documentação', 'Aguardando aprovação', 'Aprovado', 'Em negociação', 'Venda', 'Aprovação / Proposta', 'Fechamento'];
+const ETAPAS_DEPOIS_DA_VISITA = ['Aguardando documentação', 'Aguardando aprovação', 'Aprovado', 'Em negociação', 'Venda', 'Aprovação / Proposta', 'Fechamento', 'Análise Cadastral', 'Contrato Assinado'];
 function mostrarCampoVisitas(lead) {
   if ((parseInt(lead.visitas_qtd, 10) || 0) > 0) return true;
-  return lead.status_corretor === 'Visita' || ETAPAS_DEPOIS_DA_VISITA.includes(lead.status_corretor);
+  return lead.status_corretor === 'Visita' || lead.status_corretor === 'Visita Agendada' || ETAPAS_DEPOIS_DA_VISITA.includes(lead.status_corretor);
 }
 // Só CONTA no total depois de confirmada: o card precisa ter ficado mais de 10h
 // na coluna Visita (tempo da Juliane conferir se não foi engano) ou já ter
@@ -1794,7 +1797,7 @@ function mostrarCampoVisitas(lead) {
 function visitaContabilizada(lead) {
   if ((parseInt(lead.visitas_qtd, 10) || 0) <= 0) return false;
   if (ETAPAS_DEPOIS_DA_VISITA.includes(lead.status_corretor)) return true;
-  if (lead.status_corretor !== 'Visita' || !lead.status_corretor_alterado_em) return false;
+  if ((lead.status_corretor !== 'Visita' && lead.status_corretor !== 'Visita Agendada') || !lead.status_corretor_alterado_em) return false;
   const desde = new Date(lead.status_corretor_alterado_em).getTime();
   return !isNaN(desde) && (Date.now() - desde) > 10 * 60 * 60 * 1000;
 }
