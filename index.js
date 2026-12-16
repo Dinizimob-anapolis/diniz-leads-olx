@@ -124,11 +124,11 @@ const MAPA_ETAPA_ANTIGA_NOVA = {
   'Reaquecido': 'Conexão', 'Aguardando retorno': 'Conexão',
   'Aguardando documentação': 'Aprovação / Proposta', 'Aguardando aprovação': 'Aprovação / Proposta',
   'Aprovado': 'Fechamento', 'Em negociação': 'Fechamento',
-  'Novo Lead': 'Novo', 'Em Atendimento': 'Atendimento', 'Visita Agendada': 'Visita', 'Visita Futura': 'Conexão', 'Locação Futura': 'Conexão', 'Análise Cadastral': 'Aprovação / Proposta', 'Contrato Assinado': 'Venda',
+  'Novo Lead': 'Novo', 'Em Atendimento': 'Atendimento', 'Visita Agendada': 'Visita', 'Visita Futura': 'Conexão', 'Locação Futura': 'Conexão', 'Desistência / Já Alugou': 'Novo', 'Análise Cadastral': 'Aprovação / Proposta', 'Contrato Assinado': 'Venda',
 };
 // Funil da Cyda (locação, dez/2026): converte qualquer etapa antiga/nova pra locação.
-const ETAPAS_LOCACAO = ['Novo Lead', 'Em Atendimento', 'Visita Agendada', 'Visita Futura', 'Locação Futura', 'Análise Cadastral', 'Contrato Assinado', 'Venda'];
-const MAPA_PARA_LOCACAO = { 'Novo': 'Novo Lead', 'Reaquecido': 'Em Atendimento', 'Conexão': 'Em Atendimento', 'Aguardando retorno': 'Em Atendimento', 'Qualificação': 'Em Atendimento', 'Atendimento': 'Em Atendimento', 'Em negociação': 'Em Atendimento', 'Visita': 'Visita Agendada', 'Aguardando documentação': 'Análise Cadastral', 'Aguardando aprovação': 'Análise Cadastral', 'Aprovação / Proposta': 'Análise Cadastral', 'Aprovado': 'Análise Cadastral', 'Fechamento': 'Análise Cadastral' };
+const ETAPAS_LOCACAO = ['Novo Lead', 'Em Atendimento', 'Visita Agendada', 'Análise Cadastral', 'Contrato Assinado', 'Locação Futura', 'Desistência / Já Alugou', 'Venda'];
+const MAPA_PARA_LOCACAO = { 'Novo': 'Novo Lead', 'Reaquecido': 'Em Atendimento', 'Conexão': 'Em Atendimento', 'Aguardando retorno': 'Em Atendimento', 'Qualificação': 'Em Atendimento', 'Atendimento': 'Em Atendimento', 'Em negociação': 'Em Atendimento', 'Visita': 'Visita Agendada', 'Aguardando documentação': 'Análise Cadastral', 'Aguardando aprovação': 'Análise Cadastral', 'Aprovação / Proposta': 'Análise Cadastral', 'Aprovado': 'Análise Cadastral', 'Fechamento': 'Análise Cadastral', 'Visita Futura': 'Locação Futura' };
 const MAPA_ETAPA_NOVA_ANTIGA = {
   'Conexão': 'Reaquecido', 'Qualificação': 'Aguardando retorno', 'Atendimento': 'Aguardando retorno',
   'Aprovação / Proposta': 'Aguardando aprovação', 'Fechamento': 'Em negociação',
